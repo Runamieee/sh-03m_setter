@@ -10,10 +10,12 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '7.5.1'
       - name: Build Debug APK
         run: |
-          wget -q https://gradle.org
-          unzip -q gradle-7.5.1-bin.zip
           cat << 'EOF' > settings.gradle
           pluginManagement {
               repositories {
@@ -36,7 +38,7 @@ jobs:
               id 'com.android.application' version '7.4.2' apply false
           }
           EOF
-          ./gradle-7.5.1/bin/gradle assembleDebug
+          gradle assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
