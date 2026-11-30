@@ -6,3 +6,5 @@ adb shell pm grant com.custom.sh03m android.permission.WRITE_SECURE_SETTINGS
 ```
 
 Target: Docomo SH-03M
+
+Create with Google Gemini
