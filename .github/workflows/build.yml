@@ -40,7 +40,34 @@ jobs:
               id 'com.android.application' version '8.1.0' apply false
           }
           EOF
-          gradle assembleDebug
+          mkdir -p app/src/main
+          python3 -c '
+          import xml.etree.ElementTree as ET
+          ns = "http://android.com"
+          ET.register_namespace("android", ns)
+          root = ET.Element("manifest")
+          perms = [
+              "android.permission.WRITE_SECURE_SETTINGS",
+              "android.permission.WRITE_SETTINGS",
+              "android.permission.MODIFY_AUDIO_SETTINGS",
+              "android.permission.ACCESS_NOTIFICATION_POLICY"
+          ]
+          for p in perms:
+              ET.SubElement(root, "uses-permission", {f"{{{ns}}}name": p})
+          app = ET.SubElement(root, "application", {
+              f"{{{ns}}}label": "SH-03M Settinger",
+              f"{{{ns}}}theme": "@android:style/Theme.Material.Light"
+          })
+          act = ET.SubElement(app, "activity", {
+              f"{{{ns}}}name": ".MainActivity",
+              f"{{{ns}}}exported": "true"
+          })
+          flt = ET.SubElement(act, "intent-filter")
+          ET.SubElement(flt, "action", {f"{{{ns}}}name": "android.intent.action.MAIN"})
+          ET.SubElement(flt, "category", {f"{{{ns}}}name": "android.intent.category.LAUNCHER"})
+          ET.ElementTree(root).write("app/src/main/AndroidManifest.xml", encoding="utf-8", xml_declaration=True)
+          '
+          gradle assembleDebug --stacktrace
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
