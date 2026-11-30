@@ -12,7 +12,6 @@ jobs:
           java-version: '17'
       - name: Build Debug APK
         run: |
-          gradle wrapper --gradle-version 7.5
           cat << 'EOF' > settings.gradle
           pluginManagement {
               repositories {
@@ -35,6 +34,7 @@ jobs:
               id 'com.android.application' version '7.4.2' apply false
           }
           EOF
+          gradle wrapper --gradle-version 7.5
           ./gradlew assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
