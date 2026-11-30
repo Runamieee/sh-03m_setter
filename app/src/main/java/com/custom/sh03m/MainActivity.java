@@ -1,4 +1,3 @@
-cat << 'EOF' > MainActivity.java
 package com.custom.sh03m;
 
 import android.app.*;
@@ -48,9 +47,6 @@ public class MainActivity extends Activity {
         TextView tvT = txt(L, "時間: " + p.getInt("sh", 21) + "時 〜 翌" + p.getInt("eh", 7) + "時");
         seek(L, 23, p.getInt("sh", 21), v -> { p.edit().putInt("sh", v).apply(); tvT.setText("時間: " + v + "時 〜 翌" + p.getInt("eh", 7) + "時"); });
         seek(L, 23, p.getInt("eh", 7), v -> { p.edit().putInt("eh", v).apply(); tvT.setText("時間: " + p.getInt("sh", 21) + "時 〜 翌" + v + "時"); });
-EOF
-cat << 'EOF' >> MainActivity.java
-
         // 2. バッテリーセーバー & 詳細
         txt(L, "\n▼ バッテリーセーバー詳細");
         btn(L, "バッテリーセーバー：ON", () -> put("glb", "low_power", 1));
@@ -102,19 +98,18 @@ cat << 'EOF' >> MainActivity.java
         setContentView(sv);
         restartSvc();
     }
-EOF
-cat << 'EOF' >> MainActivity.java
-
+    interface BoolCB { void run(boolean b); }
+    interface IntCB { void run(int v); }
     TextView txt(LinearLayout L, String s) { TextView t = new TextView(this); t.setText(s); L.addView(t); return t; }
     void btn(LinearLayout L, String s, Runnable r) { Button b = new Button(this); b.setText(s); b.setOnClickListener(v -> r.run()); L.addView(b); }
-    void chk(LinearLayout L, String s, boolean c, java.util.function.Consumer<Boolean> f) {
+    void chk(LinearLayout L, String s, boolean c, BoolCB f) {
         CheckBox cb = new CheckBox(this); cb.setText(s); cb.setChecked(c);
-        cb.setOnCheckedChangeListener((v, ch) -> f.accept(ch)); L.addView(cb);
+        cb.setOnCheckedChangeListener((v, ch) -> f.run(ch)); L.addView(cb);
     }
-    void seek(LinearLayout L, int max, int prog, java.util.function.IntConsumer f) {
+    void seek(LinearLayout L, int max, int prog, IntCB f) {
         SeekBar sb = new SeekBar(this); sb.setMax(max); sb.setProgress(prog);
         sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar s, int p, boolean u) { if (u) f.accept(p); }
+            public void onProgressChanged(SeekBar s, int p, boolean u) { if (u) f.run(p); }
             public void onStartTrackingTouch(SeekBar s) {}
             public void onStopTrackingTouch(SeekBar s) {}
         });
@@ -156,4 +151,3 @@ cat << 'EOF' >> MainActivity.java
         public IBinder onBind(Intent i) { return null; }
     }
 }
-EOF
