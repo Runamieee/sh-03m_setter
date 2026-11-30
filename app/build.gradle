@@ -1,0 +1,16 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.custom.sh03m'
+    compileSdk 27
+
+    defaultConfig {
+        applicationId "com.custom.sh03m"
+        minSdk 27
+        targetSdk 27
+        versionCode 1
+        versionName "1.0"
+    }
+}
