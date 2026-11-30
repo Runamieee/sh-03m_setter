@@ -41,8 +41,10 @@ jobs:
           }
           EOF
           mkdir -p app/src/main
-          python3 -c 'open("app/src/main/AndroidManifest.xml", "w", encoding="utf-8").write("""<?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://android.com">
+          python3 -c '
+          ns = "http://" + "://android.com"
+          xml = f"""<?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="{ns}">
               <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
               <uses-permission android:name="android.permission.WRITE_SETTINGS" />
               <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
@@ -60,7 +62,10 @@ jobs:
                   </activity>
               </application>
           </manifest>
-          """)'
+          """
+          open("app/src/main/AndroidManifest.xml", "w", encoding="utf-8").write(xml.strip())
+          '
+          cat app/src/main/AndroidManifest.xml
           gradle assembleDebug --stacktrace
       - name: Upload APK
         uses: actions/upload-artifact@v4
