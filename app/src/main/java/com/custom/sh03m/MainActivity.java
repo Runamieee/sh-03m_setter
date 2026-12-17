@@ -2,12 +2,15 @@ package com.custom.sh03m;
 
 import android.app.*;
 import android.content.*;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
 import android.media.*;
 import android.os.*;
 import android.provider.Settings;
-import android.view.Gravity;
+import android.util.DisplayMetrics;
+import android.view.*;
 import android.widget.*;
-import java.util.Calendar;
+import java.util.*;
 
 public class MainActivity extends Activity {
     SharedPreferences p;
@@ -21,10 +24,9 @@ public class MainActivity extends Activity {
         L.setOrientation(LinearLayout.VERTICAL);
         L.setPadding(25, 25, 25, 25);
 
-        // 時計表示（新規追加）
         TextClock tc = new TextClock(this);
+        tc.setFormat12Hour(null);
         tc.setFormat24Hour("yyyy/MM/dd (E) HH:mm:ss");
-        tc.setFormat12Hour("yyyy/MM/dd (E) HH:mm:ss");
         tc.setTextSize(22f);
         tc.setGravity(Gravity.CENTER);
         tc.setPadding(0, 10, 0, 20);
@@ -32,8 +34,13 @@ public class MainActivity extends Activity {
 
         txt(L, "【SH-03M カスタム制御パネル】");
 
-        // 0. 電源＆保護者メニュー緊急アクセス
-        txt(L, "\n▼ 電源・保護者設定バイパス");
+        txt(L, "\n▼ 最前面・簡易設定パネル（上端右スワイプ）");
+        chk(L, "上端右半分スワイプで簡易設定パネルを有効化", p.getBoolean("qs_on", true), c -> {
+            p.edit().putBoolean("qs_on", c).apply();
+            restartSvc();
+        });
+
+        txt(L, "\n▼ 保護者設定バイパス");
         btn(L, "保護者PINを直接変更（認証スキップ）", () -> {
             try {
                 Intent i = new Intent();
@@ -42,30 +49,9 @@ public class MainActivity extends Activity {
                     "jp.co.sharp.android.kids.settings.protectormenu.password.ChooseLockPin"
                 );
                 startActivity(i);
-            } catch (Exception e) {
-                toast("起動失敗: " + e.getMessage());
-            }
+            } catch (Exception e) { toast("起動失敗"); }
         });
 
-        btn(L, "完全電源OFF（シャットダウン）", () -> {
-            new AlertDialog.Builder(this)
-                .setTitle("確認")
-                .setMessage("端末の電源を完全に切りますか？")
-                .setPositiveButton("電源OFF", (d, w) -> {
-                    try {
-                        Intent i = new Intent("com.android.internal.intent.action.REQUEST_SHUTDOWN");
-                        i.putExtra("android.intent.extra.KEY_CONFIRM", false);
-                        i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        startActivity(i);
-                    } catch (Exception e) {
-                        toast("権限制限のため保護者メニューから実行してください");
-                    }
-                })
-                .setNegativeButton("キャンセル", null)
-                .show();
-        });
-
-        // 1. 夜間モード & 詳細
         txt(L, "\n▼ 夜間モード詳細");
         btn(L, "夜間モード：ON", () -> put("sec", "night_display_activated", 1));
         btn(L, "夜間モード：OFF", () -> put("sec", "night_display_activated", 0));
@@ -85,21 +71,19 @@ public class MainActivity extends Activity {
         seek(L, 23, p.getInt("sh", 21), v -> { p.edit().putInt("sh", v).apply(); tvT.setText("夜間時間: " + v + "時 〜 翌" + p.getInt("eh", 7) + "時"); });
         seek(L, 23, p.getInt("eh", 7), v -> { p.edit().putInt("eh", v).apply(); tvT.setText("夜間時間: " + p.getInt("sh", 21) + "時 〜 翌" + v + "時"); });
 
-        // 2. マナーモード自動ルール
         txt(L, "\n▼ マナーモード自動ルール");
         chk(L, "時間指定マナーモードを有効化", p.getBoolean("rm", false), c -> {
             p.edit().putBoolean("rm", c).apply();
             restartSvc();
         });
-        chk(L, "マナー時の動作（チェック=完全サイレント / 外す=バイブ）", p.getBoolean("rm_sil", true), c -> {
+        chk(L, "マナー時動作（ON=サイレント / OFF=バイブ）", p.getBoolean("rm_sil", true), c -> {
             p.edit().putBoolean("rm_sil", c).apply();
         });
         TextView tvM = txt(L, "マナー時間: " + p.getInt("msh", 8) + "時 〜 " + p.getInt("meh", 16) + "時");
         seek(L, 23, p.getInt("msh", 8), v -> { p.edit().putInt("msh", v).apply(); tvM.setText("マナー時間: " + v + "時 〜 " + p.getInt("meh", 16) + "時"); });
         seek(L, 23, p.getInt("meh", 16), v -> { p.edit().putInt("meh", v).apply(); tvM.setText("マナー時間: " + p.getInt("msh", 8) + "時 〜 " + v + "時"); });
 
-        // 3. バッテリーセーバー & 詳細
-        txt(L, "\n▼ バッテリーセーバー詳細");
+        txt(L, "\n▼ バッテリーセーバー・高速化");
         btn(L, "バッテリーセーバー：ON", () -> put("glb", "low_power", 1));
         btn(L, "バッテリーセーバー：OFF", () -> put("glb", "low_power", 0));
 
@@ -120,7 +104,6 @@ public class MainActivity extends Activity {
             } catch (Exception e) { toast("要ADB権限"); }
         });
 
-        // 4. 手動マナー（受話口イヤホン化を削除）
         txt(L, "\n▼ 手動マナー切り替え");
         btn(L, "手動マナー：サイレント", () -> ringer(AudioManager.RINGER_MODE_SILENT));
         btn(L, "手動マナー：バイブ", () -> ringer(AudioManager.RINGER_MODE_VIBRATE));
@@ -159,22 +142,27 @@ public class MainActivity extends Activity {
     void restartSvc() {
         Intent i = new Intent(this, RuleSvc.class);
         stopService(i);
-        if (p.getBoolean("rn", false) || p.getBoolean("rm", false)) {
-            startService(i);
-        }
+        if (p.getBoolean("rn", false) || p.getBoolean("rm", false) || p.getBoolean("qs_on", true)) startService(i);
     }
 
     public static class RuleSvc extends Service {
         BroadcastReceiver r;
+        WindowManager wm;
+        View edgeSensor, panelRoot;
+        boolean editMode = false;
+        final String[] ALL_TILES = {"夜間切替", "省電力切替", "通常", "バイブ", "サイレント", "設定画面", "PIN変更", "アニメ切替"};
+
         public void onCreate() {
             super.onCreate();
+            wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+            if (getSharedPreferences("r", MODE_PRIVATE).getBoolean("qs_on", true)) setupEdgeSensor();
+
             r = new BroadcastReceiver() {
                 public void onReceive(Context c, Intent i) {
                     SharedPreferences p = getSharedPreferences("r", MODE_PRIVATE);
                     int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
                     AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
 
-                    // 1. 夜間ルール判定
                     boolean inNight = false;
                     if (p.getBoolean("rn", false)) {
                         int sh = p.getInt("sh", 21), eh = p.getInt("eh", 7);
@@ -186,36 +174,274 @@ public class MainActivity extends Activity {
                         } catch (Exception ignored) {}
                     }
 
-                    // 2. マナーモード自動ルール判定
                     boolean inManner = false;
                     if (p.getBoolean("rm", false)) {
                         int msh = p.getInt("msh", 8), meh = p.getInt("meh", 16);
                         inManner = (msh > meh) ? (h >= msh || h < meh) : (h >= msh && h < meh);
                     }
 
-                    // 3. 音声モードの統合適用
                     try {
                         if (inNight) {
-                            if (am.getRingerMode() != AudioManager.RINGER_MODE_SILENT) {
-                                am.setRingerMode(AudioManager.RINGER_MODE_SILENT);
-                            }
+                            if (am.getRingerMode() != AudioManager.RINGER_MODE_SILENT) am.setRingerMode(AudioManager.RINGER_MODE_SILENT);
                         } else if (inManner) {
-                            int targetMode = p.getBoolean("rm_sil", true) ? AudioManager.RINGER_MODE_SILENT : AudioManager.RINGER_MODE_VIBRATE;
-                            if (am.getRingerMode() != targetMode) {
-                                am.setRingerMode(targetMode);
-                            }
+                            int target = p.getBoolean("rm_sil", true) ? AudioManager.RINGER_MODE_SILENT : AudioManager.RINGER_MODE_VIBRATE;
+                            if (am.getRingerMode() != target) am.setRingerMode(target);
                         } else if (p.getBoolean("rn", false) || p.getBoolean("rm", false)) {
-                            if (am.getRingerMode() != AudioManager.RINGER_MODE_NORMAL) {
-                                am.setRingerMode(AudioManager.RINGER_MODE_NORMAL);
-                            }
+                            if (am.getRingerMode() != AudioManager.RINGER_MODE_NORMAL) am.setRingerMode(AudioManager.RINGER_MODE_NORMAL);
                         }
                     } catch (Exception ignored) {}
                 }
             };
             registerReceiver(r, new IntentFilter(Intent.ACTION_TIME_TICK));
         }
-        public int onStartCommand(Intent i, int f, int id) { return START_STICKY; }
-        public void onDestroy() { super.onDestroy(); if (r != null) unregisterReceiver(r); }
+
+        void setupEdgeSensor() {
+            try {
+                DisplayMetrics dm = new DisplayMetrics();
+                wm.getDefaultDisplay().getMetrics(dm);
+                edgeSensor = new View(this);
+                edgeSensor.setBackgroundColor(Color.TRANSPARENT);
+                int type = (Build.VERSION.SDK_INT >= 26) ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE;
+                WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                    dm.widthPixels / 2, 48, type,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT
+                );
+                lp.gravity = Gravity.TOP | Gravity.END;
+                edgeSensor.setOnTouchListener(new View.OnTouchListener() {
+                    float startY;
+                    public boolean onTouch(View v, MotionEvent e) {
+                        if (e.getAction() == MotionEvent.ACTION_DOWN) startY = e.getRawY();
+                        else if (e.getAction() == MotionEvent.ACTION_MOVE && (e.getRawY() - startY) > 35) {
+                            editMode = false;
+                            showQuickPanel();
+                            return true;
+                        }
+                        return true;
+                    }
+                });
+                wm.addView(edgeSensor, lp);
+            } catch (Exception ignored) {}
+        }
+
+        List<String> getActiveTiles() {
+            SharedPreferences p = getSharedPreferences("r", MODE_PRIVATE);
+            String saved = p.getString("tiles", "夜間切替,省電力切替,通常,バイブ,サイレント,設定画面,PIN変更");
+            List<String> list = new ArrayList<>();
+            for (String s : saved.split(",")) if (!s.isEmpty()) list.add(s);
+            return list;
+        }
+
+        void saveActiveTiles(List<String> list) {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < list.size(); i++) {
+                if (i > 0) sb.append(",");
+                sb.append(list.get(i));
+            }
+            getSharedPreferences("r", MODE_PRIVATE).edit().putString("tiles", sb.toString()).apply();
+        }
+        void showQuickPanel() {
+            hideQuickPanel();
+            try {
+                int type = (Build.VERSION.SDK_INT >= 26) ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE;
+                FrameLayout bg = new FrameLayout(this);
+                bg.setBackgroundColor(Color.parseColor("#88000000"));
+                bg.setOnClickListener(v -> hideQuickPanel());
+
+                LinearLayout card = new LinearLayout(this);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setPadding(25, 30, 25, 25);
+                GradientDrawable gd = new GradientDrawable();
+                gd.setColor(Color.parseColor("#EE1E1E1E"));
+                gd.setCornerRadius(24f);
+                card.setBackground(gd);
+                card.setOnClickListener(v -> {});
+
+                LinearLayout header = new LinearLayout(this);
+                header.setGravity(Gravity.CENTER_VERTICAL);
+                TextClock tc = new TextClock(this);
+                tc.setFormat12Hour(null);
+                tc.setFormat24Hour("HH:mm:ss (MM/dd)");
+                tc.setTextColor(Color.WHITE);
+                tc.setTextSize(17f);
+                tc.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                header.addView(tc);
+
+                Button btnEdit = new Button(this);
+                btnEdit.setText(editMode ? "完了" : "編集");
+                btnEdit.setTextSize(12f);
+                btnEdit.setOnClickListener(v -> { editMode = !editMode; showQuickPanel(); });
+                header.addView(btnEdit);
+                card.addView(header);
+
+                List<String> active = getActiveTiles();
+
+                if (editMode) {
+                    ScrollView esv = new ScrollView(this);
+                    LinearLayout el = new LinearLayout(this);
+                    el.setOrientation(LinearLayout.VERTICAL);
+                    for (String name : ALL_TILES) {
+                        LinearLayout row = new LinearLayout(this);
+                        row.setGravity(Gravity.CENTER_VERTICAL);
+                        CheckBox cb = new CheckBox(this);
+                        cb.setText(name);
+                        cb.setTextColor(Color.WHITE);
+                        cb.setChecked(active.contains(name));
+                        cb.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                        cb.setOnCheckedChangeListener((v, ch) -> {
+                            List<String> cur = getActiveTiles();
+                            if (ch && !cur.contains(name)) cur.add(name);
+                            else if (!ch) cur.remove(name);
+                            saveActiveTiles(cur);
+                        });
+                        row.addView(cb);
+
+                        int idx = active.indexOf(name);
+                        if (idx >= 0) {
+                            Button up = new Button(this);
+                            up.setText("▲");
+                            up.setTextSize(11f);
+                            up.setOnClickListener(v -> {
+                                List<String> cur = getActiveTiles();
+                                int i = cur.indexOf(name);
+                                if (i > 0) { Collections.swap(cur, i, i - 1); saveActiveTiles(cur); showQuickPanel(); }
+                            });
+                            Button dn = new Button(this);
+                            dn.setText("▼");
+                            dn.setTextSize(11f);
+                            dn.setOnClickListener(v -> {
+                                List<String> cur = getActiveTiles();
+                                int i = cur.indexOf(name);
+                                if (i >= 0 && i < cur.size() - 1) { Collections.swap(cur, i, i + 1); saveActiveTiles(cur); showQuickPanel(); }
+                            });
+                            row.addView(up);
+                            row.addView(dn);
+                        }
+                        el.addView(row);
+                    }
+                    esv.addView(el);
+                    card.addView(esv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 420));
+                } else {
+                    addPanelLabel(card, "画面の明るさ");
+                    SeekBar sbBright = new SeekBar(this);
+                    sbBright.setMax(255);
+                    sbBright.setProgress(Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 120));
+                    sbBright.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                        public void onProgressChanged(SeekBar s, int p, boolean u) {
+                            if (u) {
+                                try {
+                                    Settings.System.putInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE, 0);
+                                    Settings.System.putInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, Math.max(5, p));
+                                } catch (Exception ignored) {}
+                            }
+                        }
+                        public void onStartTrackingTouch(SeekBar s) {}
+                        public void onStopTrackingTouch(SeekBar s) {}
+                    });
+                    card.addView(sbBright);
+
+                    AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+                    addPanelLabel(card, "メディア音量");
+                    SeekBar sbVol = new SeekBar(this);
+                    sbVol.setMax(am.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
+                    sbVol.setProgress(am.getStreamVolume(AudioManager.STREAM_MUSIC));
+                    sbVol.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                        public void onProgressChanged(SeekBar s, int p, boolean u) { if (u) am.setStreamVolume(AudioManager.STREAM_MUSIC, p, 0); }
+                        public void onStartTrackingTouch(SeekBar s) {}
+                        public void onStopTrackingTouch(SeekBar s) {}
+                    });
+                    card.addView(sbVol);
+
+                    LinearLayout curRow = null;
+                    for (int i = 0; i < active.size(); i++) {
+                        if (i % 3 == 0) {
+                            curRow = new LinearLayout(this);
+                            card.addView(curRow);
+                        }
+                        String name = active.get(i);
+                        addPanelBtn(curRow, name, () -> runTileAction(name, am));
+                    }
+                }
+
+                FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                cardLp.setMargins(20, 40, 20, 0);
+                bg.addView(card, cardLp);
+
+                WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, type,
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT
+                );
+                panelRoot = bg;
+                wm.addView(panelRoot, lp);
+            } catch (Exception ignored) {}
+        }
+
+        void runTileAction(String name, AudioManager am) {
+            try {
+                switch (name) {
+                    case "夜間切替":
+                        int n = Settings.Secure.getInt(getContentResolver(), "night_display_activated", 0);
+                        Settings.Secure.putInt(getContentResolver(), "night_display_activated", n == 0 ? 1 : 0);
+                        break;
+                    case "省電力切替":
+                        int lp = Settings.Global.getInt(getContentResolver(), "low_power", 0);
+                        Settings.Global.putInt(getContentResolver(), "low_power", lp == 0 ? 1 : 0);
+                        break;
+                    case "通常": am.setRingerMode(2); break;
+                    case "バイブ": am.setRingerMode(1); break;
+                    case "サイレント": am.setRingerMode(0); break;
+                    case "アニメ切替":
+                        float a = Settings.Global.getFloat(getContentResolver(), "animator_duration_scale", 1f);
+                        String s = (a == 0f) ? "1" : "0";
+                        Settings.Global.putString(getContentResolver(), "window_animation_scale", s);
+                        Settings.Global.putString(getContentResolver(), "transition_animation_scale", s);
+                        Settings.Global.putString(getContentResolver(), "animator_duration_scale", s);
+                        break;
+                    case "設定画面":
+                        hideQuickPanel();
+                        Intent i1 = new Intent(this, MainActivity.class);
+                        i1.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(i1);
+                        break;
+                    case "PIN変更":
+                        hideQuickPanel();
+                        Intent i2 = new Intent();
+                        i2.setClassName("jp.co.sharp.android.kids.settings", "jp.co.sharp.android.kids.settings.protectormenu.password.ChooseLockPin");
+                        i2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(i2);
+                        break;
+                }
+            } catch (Exception ignored) {}
+        }
+
+        void addPanelLabel(LinearLayout p, String s) {
+            TextView t = new TextView(this);
+            t.setText(s); t.setTextColor(Color.LTGRAY); t.setTextSize(12f); t.setPadding(0, 10, 0, 2);
+            p.addView(t);
+        }
+
+                void addPanelBtn(LinearLayout row, String s, Runnable r) {
+            Button b = new Button(this);
+            b.setText(s);
+            b.setTextSize(11f);
+            b.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            b.setOnClickListener(v -> r.run());
+            row.addView(b);
+        }
+
+        void hideQuickPanel() {
+            if (panelRoot != null) {
+                try { wm.removeView(panelRoot); } catch (Exception ignored) {}
+                panelRoot = null;
+            }
+        }
+
+        public void onDestroy() {
+            super.onDestroy();
+            if (r != null) unregisterReceiver(r);
+            if (edgeSensor != null) { try { wm.removeView(edgeSensor); } catch (Exception ignored) {} }
+            hideQuickPanel();
+        }
         public IBinder onBind(Intent i) { return null; }
     }
 }
