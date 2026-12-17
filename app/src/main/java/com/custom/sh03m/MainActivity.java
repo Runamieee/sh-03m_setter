@@ -40,18 +40,6 @@ public class MainActivity extends Activity {
             restartSvc();
         });
 
-        txt(L, "\n▼ 保護者設定バイパス");
-        btn(L, "保護者PINを直接変更（認証スキップ）", () -> {
-            try {
-                Intent i = new Intent();
-                i.setClassName(
-                    "jp.co.sharp.android.kids.settings",
-                    "jp.co.sharp.android.kids.settings.protectormenu.password.ChooseLockPin"
-                );
-                startActivity(i);
-            } catch (Exception e) { toast("起動失敗"); }
-        });
-
         txt(L, "\n▼ 夜間モード詳細");
         btn(L, "夜間モード：ON", () -> put("sec", "night_display_activated", 1));
         btn(L, "夜間モード：OFF", () -> put("sec", "night_display_activated", 0));
@@ -150,7 +138,7 @@ public class MainActivity extends Activity {
         WindowManager wm;
         View edgeSensor, panelRoot;
         boolean editMode = false;
-        final String[] ALL_TILES = {"夜間切替", "省電力切替", "通常", "バイブ", "サイレント", "設定画面", "PIN変更", "アニメ切替"};
+        final String[] ALL_TILES = {"夜間切替", "省電力切替", "通常", "バイブ", "サイレント", "設定画面", "アニメ切替"};
 
         public void onCreate() {
             super.onCreate();
@@ -195,6 +183,11 @@ public class MainActivity extends Activity {
             registerReceiver(r, new IntentFilter(Intent.ACTION_TIME_TICK));
         }
 
+        int getStatusBarHeight() {
+            int resId = getResources().getIdentifier("status_bar_height", "dimen", "android");
+            return resId > 0 ? getResources().getDimensionPixelSize(resId) : 72;
+        }
+
         void setupEdgeSensor() {
             try {
                 DisplayMetrics dm = new DisplayMetrics();
@@ -203,11 +196,12 @@ public class MainActivity extends Activity {
                 edgeSensor.setBackgroundColor(Color.TRANSPARENT);
                 int type = (Build.VERSION.SDK_INT >= 26) ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE;
                 WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                    dm.widthPixels / 2, 48, type,
+                    dm.widthPixels / 2, 100, type,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT
                 );
                 lp.gravity = Gravity.TOP | Gravity.END;
+                lp.y = getStatusBarHeight();
                 edgeSensor.setOnTouchListener(new View.OnTouchListener() {
                     float startY;
                     public boolean onTouch(View v, MotionEvent e) {
@@ -226,7 +220,7 @@ public class MainActivity extends Activity {
 
         List<String> getActiveTiles() {
             SharedPreferences p = getSharedPreferences("r", MODE_PRIVATE);
-            String saved = p.getString("tiles", "夜間切替,省電力切替,通常,バイブ,サイレント,設定画面,PIN変更");
+            String saved = p.getString("tiles", "夜間切替,省電力切替,通常,バイブ,サイレント,設定画面");
             List<String> list = new ArrayList<>();
             for (String s : saved.split(",")) if (!s.isEmpty()) list.add(s);
             return list;
@@ -403,13 +397,6 @@ public class MainActivity extends Activity {
                         i1.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                         startActivity(i1);
                         break;
-                    case "PIN変更":
-                        hideQuickPanel();
-                        Intent i2 = new Intent();
-                        i2.setClassName("jp.co.sharp.android.kids.settings", "jp.co.sharp.android.kids.settings.protectormenu.password.ChooseLockPin");
-                        i2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        startActivity(i2);
-                        break;
                 }
             } catch (Exception ignored) {}
         }
@@ -420,7 +407,7 @@ public class MainActivity extends Activity {
             p.addView(t);
         }
 
-                void addPanelBtn(LinearLayout row, String s, Runnable r) {
+        void addPanelBtn(LinearLayout row, String s, Runnable r) {
             Button b = new Button(this);
             b.setText(s);
             b.setTextSize(11f);
