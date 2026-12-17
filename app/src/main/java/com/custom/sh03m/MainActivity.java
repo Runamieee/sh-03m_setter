@@ -1,8 +1,10 @@
 package com.custom.sh03m;
 
 import android.app.*;
+import android.bluetooth.BluetoothAdapter;
 import android.content.*;
 import android.graphics.*;
+import android.net.wifi.WifiManager;
 import android.graphics.drawable.GradientDrawable;
 import android.media.*;
 import android.os.*;
@@ -133,12 +135,25 @@ public class MainActivity extends Activity {
         if (p.getBoolean("rn", false) || p.getBoolean("rm", false) || p.getBoolean("qs_on", true)) startService(i);
     }
 
+    public static class BootReceiver extends BroadcastReceiver {
+        @Override
+        public void onReceive(Context ctx, Intent intent) {
+            if (!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) return;
+            SharedPreferences p = ctx.getSharedPreferences("r", MODE_PRIVATE);
+            if (p.getBoolean("rn", false) || p.getBoolean("rm", false) || p.getBoolean("qs_on", true)) {
+                // BOOT_COMPLETEDはバックグラウンド起動制限の例外なので通常のstartServiceでOK。
+                // RuleSvcはstartForeground()を呼ばない作りなので、ここでstartForegroundServiceは使わない(5秒以内にstartForeground()が呼ばれないとクラッシュするため)。
+                ctx.startService(new Intent(ctx, RuleSvc.class));
+            }
+        }
+    }
+
     public static class RuleSvc extends Service {
         BroadcastReceiver r;
         WindowManager wm;
         View edgeSensor, panelRoot;
         boolean editMode = false;
-        final String[] ALL_TILES = {"夜間切替", "省電力切替", "通常", "バイブ", "サイレント", "設定画面", "アニメ切替"};
+        final String[] ALL_TILES = {"夜間切替", "省電力切替", "通常", "バイブ", "サイレント", "設定画面", "アニメ切替", "Wi-Fi切替", "Bluetooth切替", "アクセスポイント"};
 
         Handler clockHandler;
         Runnable clockTick;
@@ -249,7 +264,7 @@ public class MainActivity extends Activity {
 
                 LinearLayout card = new LinearLayout(this);
                 card.setOrientation(LinearLayout.VERTICAL);
-                card.setPadding(25, 30, 25, 25);
+                card.setPadding(12, 30, 12, 15);
                 GradientDrawable gd = new GradientDrawable();
                 gd.setColor(Color.parseColor("#EE1E1E1E"));
                 gd.setCornerRadius(24f);
@@ -355,6 +370,7 @@ public class MainActivity extends Activity {
                     for (int i = 0; i < active.size(); i++) {
                         if (i % 3 == 0) {
                             curRow = new LinearLayout(this);
+                            curRow.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
                             card.addView(curRow);
                         }
                         String name = active.get(i);
@@ -363,99 +379,8 @@ public class MainActivity extends Activity {
                 }
 
                 FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                cardLp.setMargins(20, 40, 20, 0);
+                cardLp.setMargins(0, 24, 0, 0);
                 bg.addView(card, cardLp);
 
                 WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, type,
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT
-                );
-                panelRoot = bg;
-                wm.addView(panelRoot, lp);
-            } catch (Exception ignored) {}
-        }
-
-        void runTileAction(String name, AudioManager am) {
-            try {
-                switch (name) {
-                    case "夜間切替":
-                        int n = Settings.Secure.getInt(getContentResolver(), "night_display_activated", 0);
-                        Settings.Secure.putInt(getContentResolver(), "night_display_activated", n == 0 ? 1 : 0);
-                        break;
-                    case "省電力切替":
-                        int lp = Settings.Global.getInt(getContentResolver(), "low_power", 0);
-                        Settings.Global.putInt(getContentResolver(), "low_power", lp == 0 ? 1 : 0);
-                        break;
-                    case "通常": am.setRingerMode(2); break;
-                    case "バイブ": am.setRingerMode(1); break;
-                    case "サイレント": am.setRingerMode(0); break;
-                    case "アニメ切替":
-                        float a = Settings.Global.getFloat(getContentResolver(), "animator_duration_scale", 1f);
-                        String s = (a == 0f) ? "1" : "0";
-                        Settings.Global.putString(getContentResolver(), "window_animation_scale", s);
-                        Settings.Global.putString(getContentResolver(), "transition_animation_scale", s);
-                        Settings.Global.putString(getContentResolver(), "animator_duration_scale", s);
-                        break;
-                    case "設定画面":
-                        hideQuickPanel();
-                        Intent i1 = new Intent(this, MainActivity.class);
-                        i1.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        startActivity(i1);
-                        break;
-                }
-            } catch (Exception ignored) {}
-        }
-
-        void addPanelLabel(LinearLayout p, String s) {
-            TextView t = new TextView(this);
-            t.setText(s); t.setTextColor(Color.LTGRAY); t.setTextSize(12f); t.setPadding(0, 10, 0, 2);
-            p.addView(t);
-        }
-
-        void addPanelBtn(LinearLayout row, String s, Runnable r) {
-            Button b = new Button(this);
-            b.setText(s);
-            b.setTextSize(11f);
-            b.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            b.setOnClickListener(v -> r.run());
-            row.addView(b);
-        }
-
-        void startPanelClock() {
-            stopPanelClock();
-            clockHandler = new Handler(Looper.getMainLooper());
-            clockTick = new Runnable() {
-                public void run() {
-                    if (panelClockView != null) {
-                        panelClockView.setText(CLOCK_FMT.format(new Date()));
-                        clockHandler.postDelayed(this, 1000);
-                    }
-                }
-            };
-            clockHandler.postDelayed(clockTick, 1000);
-        }
-
-        void stopPanelClock() {
-            if (clockHandler != null && clockTick != null) clockHandler.removeCallbacks(clockTick);
-            clockHandler = null;
-            clockTick = null;
-            panelClockView = null;
-        }
-
-        void hideQuickPanel() {
-            stopPanelClock();
-            if (panelRoot != null) {
-                try { wm.removeView(panelRoot); } catch (Exception ignored) {}
-                panelRoot = null;
-            }
-        }
-
-        public void onDestroy() {
-            super.onDestroy();
-            if (r != null) unregisterReceiver(r);
-            if (edgeSensor != null) { try { wm.removeView(edgeSensor); } catch (Exception ignored) {} }
-            hideQuickPanel();
-        }
-        public IBinder onBind(Intent i) { return null; }
-    }
-}
+   
