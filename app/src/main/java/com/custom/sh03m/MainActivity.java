@@ -140,6 +140,11 @@ public class MainActivity extends Activity {
         boolean editMode = false;
         final String[] ALL_TILES = {"夜間切替", "省電力切替", "通常", "バイブ", "サイレント", "設定画面", "アニメ切替"};
 
+        Handler clockHandler;
+        Runnable clockTick;
+        TextView panelClockView;
+        final java.text.SimpleDateFormat CLOCK_FMT = new java.text.SimpleDateFormat("HH:mm:ss (MM/dd)", Locale.getDefault());
+
         public void onCreate() {
             super.onCreate();
             wm = (WindowManager) getSystemService(WINDOW_SERVICE);
@@ -253,13 +258,13 @@ public class MainActivity extends Activity {
 
                 LinearLayout header = new LinearLayout(this);
                 header.setGravity(Gravity.CENTER_VERTICAL);
-                TextClock tc = new TextClock(this);
-                tc.setFormat12Hour(null);
-                tc.setFormat24Hour("HH:mm:ss (MM/dd)");
-                tc.setTextColor(Color.WHITE);
-                tc.setTextSize(17f);
-                tc.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                header.addView(tc);
+                panelClockView = new TextView(this);
+                panelClockView.setText(CLOCK_FMT.format(new Date()));
+                panelClockView.setTextColor(Color.WHITE);
+                panelClockView.setTextSize(17f);
+                panelClockView.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                header.addView(panelClockView);
+                startPanelClock();
 
                 Button btnEdit = new Button(this);
                 btnEdit.setText(editMode ? "完了" : "編集");
@@ -416,7 +421,29 @@ public class MainActivity extends Activity {
             row.addView(b);
         }
 
+        void startPanelClock() {
+            stopPanelClock();
+            clockHandler = new Handler(Looper.getMainLooper());
+            clockTick = new Runnable() {
+                public void run() {
+                    if (panelClockView != null) {
+                        panelClockView.setText(CLOCK_FMT.format(new Date()));
+                        clockHandler.postDelayed(this, 1000);
+                    }
+                }
+            };
+            clockHandler.postDelayed(clockTick, 1000);
+        }
+
+        void stopPanelClock() {
+            if (clockHandler != null && clockTick != null) clockHandler.removeCallbacks(clockTick);
+            clockHandler = null;
+            clockTick = null;
+            panelClockView = null;
+        }
+
         void hideQuickPanel() {
+            stopPanelClock();
             if (panelRoot != null) {
                 try { wm.removeView(panelRoot); } catch (Exception ignored) {}
                 panelRoot = null;
