@@ -5,12 +5,11 @@ import android.content.*;
 import android.media.*;
 import android.os.*;
 import android.provider.Settings;
+import android.view.Gravity;
 import android.widget.*;
 import java.util.Calendar;
 
 public class MainActivity extends Activity {
-    boolean ear = false;
-    Ringtone ring;
     SharedPreferences p;
 
     @Override
@@ -22,7 +21,49 @@ public class MainActivity extends Activity {
         L.setOrientation(LinearLayout.VERTICAL);
         L.setPadding(25, 25, 25, 25);
 
-        txt(L, "【SH-03M 夜間・省電力パネル】");
+        // 時計表示（新規追加）
+        TextClock tc = new TextClock(this);
+        tc.setFormat24Hour("yyyy/MM/dd (E) HH:mm:ss");
+        tc.setFormat12Hour("yyyy/MM/dd (E) HH:mm:ss");
+        tc.setTextSize(22f);
+        tc.setGravity(Gravity.CENTER);
+        tc.setPadding(0, 10, 0, 20);
+        L.addView(tc);
+
+        txt(L, "【SH-03M カスタム制御パネル】");
+
+        // 0. 電源＆保護者メニュー緊急アクセス
+        txt(L, "\n▼ 電源・保護者設定バイパス");
+        btn(L, "保護者PINを直接変更（認証スキップ）", () -> {
+            try {
+                Intent i = new Intent();
+                i.setClassName(
+                    "jp.co.sharp.android.kids.settings",
+                    "jp.co.sharp.android.kids.settings.protectormenu.password.ChooseLockPin"
+                );
+                startActivity(i);
+            } catch (Exception e) {
+                toast("起動失敗: " + e.getMessage());
+            }
+        });
+
+        btn(L, "完全電源OFF（シャットダウン）", () -> {
+            new AlertDialog.Builder(this)
+                .setTitle("確認")
+                .setMessage("端末の電源を完全に切りますか？")
+                .setPositiveButton("電源OFF", (d, w) -> {
+                    try {
+                        Intent i = new Intent("com.android.internal.intent.action.REQUEST_SHUTDOWN");
+                        i.putExtra("android.intent.extra.KEY_CONFIRM", false);
+                        i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(i);
+                    } catch (Exception e) {
+                        toast("権限制限のため保護者メニューから実行してください");
+                    }
+                })
+                .setNegativeButton("キャンセル", null)
+                .show();
+        });
 
         // 1. 夜間モード & 詳細
         txt(L, "\n▼ 夜間モード詳細");
@@ -36,18 +77,28 @@ public class MainActivity extends Activity {
             tvK.setText("色温度(低い=赤): " + (v + 1000) + "K");
         });
 
-        btn(L, "OS自動スケジュール：なし(0)", () -> put("sec", "night_display_auto_mode", 0));
-        btn(L, "OS自動スケジュール：時間指定(1)", () -> put("sec", "night_display_auto_mode", 1));
-        btn(L, "OS自動スケジュール：日の入〜出(2)", () -> put("sec", "night_display_auto_mode", 2));
-
-        chk(L, "時間自動ルール(夜間+サイレント)", p.getBoolean("rn", false), c -> {
+        chk(L, "夜間自動ルール(夜間ディスプレイ+サイレント)", p.getBoolean("rn", false), c -> {
             p.edit().putBoolean("rn", c).apply();
             restartSvc();
         });
-        TextView tvT = txt(L, "時間: " + p.getInt("sh", 21) + "時 〜 翌" + p.getInt("eh", 7) + "時");
-        seek(L, 23, p.getInt("sh", 21), v -> { p.edit().putInt("sh", v).apply(); tvT.setText("時間: " + v + "時 〜 翌" + p.getInt("eh", 7) + "時"); });
-        seek(L, 23, p.getInt("eh", 7), v -> { p.edit().putInt("eh", v).apply(); tvT.setText("時間: " + p.getInt("sh", 21) + "時 〜 翌" + v + "時"); });
-        // 2. バッテリーセーバー & 詳細
+        TextView tvT = txt(L, "夜間時間: " + p.getInt("sh", 21) + "時 〜 翌" + p.getInt("eh", 7) + "時");
+        seek(L, 23, p.getInt("sh", 21), v -> { p.edit().putInt("sh", v).apply(); tvT.setText("夜間時間: " + v + "時 〜 翌" + p.getInt("eh", 7) + "時"); });
+        seek(L, 23, p.getInt("eh", 7), v -> { p.edit().putInt("eh", v).apply(); tvT.setText("夜間時間: " + p.getInt("sh", 21) + "時 〜 翌" + v + "時"); });
+
+        // 2. マナーモード自動ルール
+        txt(L, "\n▼ マナーモード自動ルール");
+        chk(L, "時間指定マナーモードを有効化", p.getBoolean("rm", false), c -> {
+            p.edit().putBoolean("rm", c).apply();
+            restartSvc();
+        });
+        chk(L, "マナー時の動作（チェック=完全サイレント / 外す=バイブ）", p.getBoolean("rm_sil", true), c -> {
+            p.edit().putBoolean("rm_sil", c).apply();
+        });
+        TextView tvM = txt(L, "マナー時間: " + p.getInt("msh", 8) + "時 〜 " + p.getInt("meh", 16) + "時");
+        seek(L, 23, p.getInt("msh", 8), v -> { p.edit().putInt("msh", v).apply(); tvM.setText("マナー時間: " + v + "時 〜 " + p.getInt("meh", 16) + "時"); });
+        seek(L, 23, p.getInt("meh", 16), v -> { p.edit().putInt("meh", v).apply(); tvM.setText("マナー時間: " + p.getInt("msh", 8) + "時 〜 " + v + "時"); });
+
+        // 3. バッテリーセーバー & 詳細
         txt(L, "\n▼ バッテリーセーバー詳細");
         btn(L, "バッテリーセーバー：ON", () -> put("glb", "low_power", 1));
         btn(L, "バッテリーセーバー：OFF", () -> put("glb", "low_power", 0));
@@ -69,30 +120,11 @@ public class MainActivity extends Activity {
             } catch (Exception e) { toast("要ADB権限"); }
         });
 
-        // 3. 既存機能
-        txt(L, "\n▼ 音声・マナー・アラーム");
-        Button bEar = new Button(this);
-        bEar.setText("受話口イヤホン化：OFF");
-        bEar.setOnClickListener(v -> {
-            AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
-            ear = !ear;
-            am.setMode(ear ? AudioManager.MODE_IN_COMMUNICATION : AudioManager.MODE_NORMAL);
-            am.setSpeakerphoneOn(!ear);
-            bEar.setText("受話口イヤホン化：" + (ear ? "ON(耳当て)" : "OFF"));
-        });
-        L.addView(bEar);
-
-        btn(L, "マナー：サイレント", () -> ringer(AudioManager.RINGER_MODE_SILENT));
-        btn(L, "マナー：バイブ", () -> ringer(AudioManager.RINGER_MODE_VIBRATE));
-        btn(L, "マナー：通常", () -> ringer(AudioManager.RINGER_MODE_NORMAL));
-        btn(L, "アラーム再生テスト", () -> {
-            try {
-                if (ring != null) ring.stop();
-                ring = RingtoneManager.getRingtone(this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM));
-                ring.play();
-            } catch (Exception e) { toast("エラー"); }
-        });
-        btn(L, "アラーム停止", () -> { if (ring != null) ring.stop(); });
+        // 4. 手動マナー（受話口イヤホン化を削除）
+        txt(L, "\n▼ 手動マナー切り替え");
+        btn(L, "手動マナー：サイレント", () -> ringer(AudioManager.RINGER_MODE_SILENT));
+        btn(L, "手動マナー：バイブ", () -> ringer(AudioManager.RINGER_MODE_VIBRATE));
+        btn(L, "手動マナー：通常", () -> ringer(AudioManager.RINGER_MODE_NORMAL));
 
         sv.addView(L);
         setContentView(sv);
@@ -124,7 +156,13 @@ public class MainActivity extends Activity {
     }
     void ringer(int m) { try { ((AudioManager) getSystemService(AUDIO_SERVICE)).setRingerMode(m); toast("変更完了"); } catch (Exception e) { toast("失敗"); } }
     void toast(String m) { Toast.makeText(this, m, Toast.LENGTH_SHORT).show(); }
-    void restartSvc() { Intent i = new Intent(this, RuleSvc.class); stopService(i); startService(i); }
+    void restartSvc() {
+        Intent i = new Intent(this, RuleSvc.class);
+        stopService(i);
+        if (p.getBoolean("rn", false) || p.getBoolean("rm", false)) {
+            startService(i);
+        }
+    }
 
     public static class RuleSvc extends Service {
         BroadcastReceiver r;
@@ -133,14 +171,44 @@ public class MainActivity extends Activity {
             r = new BroadcastReceiver() {
                 public void onReceive(Context c, Intent i) {
                     SharedPreferences p = getSharedPreferences("r", MODE_PRIVATE);
-                    if (!p.getBoolean("rn", false)) return;
-                    int sh = p.getInt("sh", 21), eh = p.getInt("eh", 7), h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-                    boolean night = (sh > eh) ? (h >= sh || h < eh) : (h >= sh && h < eh);
+                    int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+                    AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+
+                    // 1. 夜間ルール判定
+                    boolean inNight = false;
+                    if (p.getBoolean("rn", false)) {
+                        int sh = p.getInt("sh", 21), eh = p.getInt("eh", 7);
+                        inNight = (sh > eh) ? (h >= sh || h < eh) : (h >= sh && h < eh);
+                        try {
+                            int cur = Settings.Secure.getInt(getContentResolver(), "night_display_activated", 0);
+                            if (inNight && cur == 0) Settings.Secure.putInt(getContentResolver(), "night_display_activated", 1);
+                            else if (!inNight && cur == 1) Settings.Secure.putInt(getContentResolver(), "night_display_activated", 0);
+                        } catch (Exception ignored) {}
+                    }
+
+                    // 2. マナーモード自動ルール判定
+                    boolean inManner = false;
+                    if (p.getBoolean("rm", false)) {
+                        int msh = p.getInt("msh", 8), meh = p.getInt("meh", 16);
+                        inManner = (msh > meh) ? (h >= msh || h < meh) : (h >= msh && h < meh);
+                    }
+
+                    // 3. 音声モードの統合適用
                     try {
-                        int cur = Settings.Secure.getInt(getContentResolver(), "night_display_activated", 0);
-                        AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
-                        if (night && cur == 0) { Settings.Secure.putInt(getContentResolver(), "night_display_activated", 1); am.setRingerMode(0); }
-                        else if (!night && cur == 1) { Settings.Secure.putInt(getContentResolver(), "night_display_activated", 0); am.setRingerMode(2); }
+                        if (inNight) {
+                            if (am.getRingerMode() != AudioManager.RINGER_MODE_SILENT) {
+                                am.setRingerMode(AudioManager.RINGER_MODE_SILENT);
+                            }
+                        } else if (inManner) {
+                            int targetMode = p.getBoolean("rm_sil", true) ? AudioManager.RINGER_MODE_SILENT : AudioManager.RINGER_MODE_VIBRATE;
+                            if (am.getRingerMode() != targetMode) {
+                                am.setRingerMode(targetMode);
+                            }
+                        } else if (p.getBoolean("rn", false) || p.getBoolean("rm", false)) {
+                            if (am.getRingerMode() != AudioManager.RINGER_MODE_NORMAL) {
+                                am.setRingerMode(AudioManager.RINGER_MODE_NORMAL);
+                            }
+                        }
                     } catch (Exception ignored) {}
                 }
             };
